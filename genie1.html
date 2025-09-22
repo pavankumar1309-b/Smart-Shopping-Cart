@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Smart Cart Genie</title>
+  <style>
+    /* --- Page reset / basic --- */
+    :root{
+      --bg:#f6f8fb;
+      --primary:#6c5ce7; /* purple */
+      --accent:#00b894;  /* green */
+      --card:#ffffff;
+      --muted:#7f8c8d;
+      --glass: rgba(255,255,255,0.6);
+      --shadow: 0 6px 18px rgba(24,39,75,0.07);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter, "Segoe UI", Roboto, Arial, sans-serif;background:linear-gradient(180deg,#eef2ff 0%, #f6f8fb 100%);color:#111}
+    a{color:inherit;text-decoration:none}
+
+    /* --- Welcome (landing) screen --- */
+    .welcome {
+      position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+      background:linear-gradient(135deg, rgba(108,92,231,0.12), rgba(0,184,148,0.06));
+      z-index:9999;
+      transition:opacity .6s ease, transform .6s ease;
+    }
+    .welcome.hidden { opacity:0; pointer-events:none; transform:scale(.98); }
+    .welcome-card {
+      width:min(920px,94%); background:rgba(255,255,255,0.98); border-radius:18px; box-shadow:var(--shadow);
+      padding:36px; display:flex; gap:24px; align-items:center;
+      transform:translateY(0); animation:float 6s ease-in-out infinite;
+    }
+    @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+    .brand {
+      width:200px; height:200px; border-radius:14px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+      background:linear-gradient(135deg,var(--primary), #00b894); color:white; box-shadow: 0 10px 30px rgba(108,92,231,0.15);
+      font-weight:700; font-size:28px;
+    }
+    .brand .icon{ font-size:44px; margin-bottom:6px; }
+    .welcome-info { flex:1; }
+    .welcome-info h1 { margin:0; font-size:30px; color:var(--primary); }
+    .welcome-info p { margin:12px 0; color:var(--muted); line-height:1.45; }
+    .welcome-actions { display:flex; gap:12px; margin-top:8px; }
+    .btn {
+      padding:10px 16px; border-radius:10px; cursor:pointer; border:none; font-weight:600;
+      box-shadow:none;
+    }
+    .btn-primary { background:var(--primary); color:white; box-shadow: 0 8px 20px rgba(108,92,231,0.12); }
+    .btn-ghost { background:transparent; color:var(--primary); border:1px solid rgba(108,92,231,0.12); }
+
+    /* --- Header / nav --- */
+    header { padding:18px 22px; display:flex; align-items:center; justify-content:space-between; gap:12px; position:sticky; top:0; z-index:20;
+      background: linear-gradient(90deg, rgba(255,255,255,0.6), rgba(255,255,255,0.45));
+      backdrop-filter: blur(6px); border-bottom:1px solid rgba(0,0,0,0.04);
+    }
+    .logo { display:flex; gap:10px; align-items:center; }
+    .logo .mark { width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--primary), #00b894); display:flex; align-items:center; justify-content:center; color:white; font-size:22px; box-shadow: 0 6px 18px rgba(108,92,231,0.12); }
+    .logo h2 { margin:0; font-size:18px; color:var(--primary); }
+    .logo p { margin:0; font-size:12px; color:var(--muted); }
+
+    nav#categoryNav { display:flex; gap:8px; overflow-x:auto; padding:8px 18px; scrollbar-width:none; -ms-overflow-style:none; }
+    nav#categoryNav::-webkit-scrollbar{display:none}
+    nav#categoryNav button{ background:transparent; border:none; padding:8px 14px; border-radius:10px; cursor:pointer; color:#2d3748; font-weight:600;}
+    nav#categoryNav button.active{ background:linear-gradient(90deg, rgba(108,92,231,0.12), rgba(0,184,148,0.06)); color:var(--primary); box-shadow:0 6px 14px rgba(12,12,30,0.03); }
+
+    /* --- Container --- */
+    .container { padding:20px; max-width:1200px; margin:18px auto; }
+
+    /* --- Horizontal product scroll --- */
+    .product-section-wrapper {
+      overflow-x:auto; white-space:nowrap; padding-bottom:12px; margin:12px 0 8px;
+      -webkit-overflow-scrolling: touch;
+    }
+    #productSection { display:flex; gap:14px; align-items:flex-start; padding:8px 12px; }
+    .product-card {
+      width:220px; display:inline-flex; flex-direction:column; align-items:center; text-align:center;
+      padding:14px; border-radius:14px; background:var(--card); box-shadow:var(--shadow); transition:transform .18s ease, box-shadow .18s ease;
+    }
+    .product-card:hover { transform:translateY(-6px); box-shadow:0 16px 40px rgba(24,39,75,0.08); }
+    .product-card img { width:120px; height:120px; object-fit:contain; border-radius:10px; background:linear-gradient(180deg,#fff,#fafafa); padding:8px; }
+    .product-card h4 { font-size:15px; margin:10px 0 6px; color:#222; min-height:38px; }
+    .product-card p { margin:4px 0; color:var(--muted); font-size:13px; }
+    .price { font-weight:700; color:#0a3d62; margin-top:6px; font-size:15px; }
+    .tag-id { font-size:12px; color:var(--muted); background:rgba(0,0,0,0.03); padding:4px 8px; border-radius:999px; display:inline-block; margin-top:6px; }
+    .product-card button { margin-top:10px; padding:8px 12px; background:var(--accent); color:white; border-radius:8px; border:none; cursor:pointer; font-weight:700; }
+    .product-actions { display:flex; gap:8px; width:100%; justify-content:center; margin-top:6px; }
+
+    /* --- Input section / small screens --- */
+    .input-section { margin:18px 0; text-align:center; display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; }
+    .input-section input, .input-section button { padding:10px 12px; border-radius:10px; border:1px solid rgba(0,0,0,0.08); font-size:14px; }
+    .input-section label { display:block; font-size:14px; color:var(--muted); margin-right:8px; }
+
+    /* --- Cart --- */
+    #cart { background:var(--card); padding:18px; border-radius:12px; box-shadow:var(--shadow); margin-top:18px; }
+    #cart h2{margin:0 0 10px 0}
+    table{width:100%; border-collapse:collapse; font-size:14px}
+    th,td{padding:8px 10px; text-align:center; border-bottom:1px dashed rgba(0,0,0,0.05)}
+    th{background:linear-gradient(180deg,rgba(108,92,231,0.03), transparent); font-weight:700}
+    .qty-btn { padding:6px 8px; border-radius:6px; border:1px solid rgba(0,0,0,0.06); cursor:pointer; background:#fff; }
+    #cart .clear { margin-top:12px; background:#e74c3c; color:white; border:none; padding:10px 14px; border-radius:10px; cursor:pointer; }
+
+    /* --- QR + Email --- */
+    .qr-section { margin-top:16px; text-align:center; }
+    .qr-wrap { display:flex; gap:14px; align-items:center; justify-content:center; flex-wrap:wrap; margin-top:8px; }
+    #qrcode{padding:10px; background:white; border-radius:8px;}
+    .email-input { padding:10px 12px; border-radius:8px; border:1px solid rgba(0,0,0,0.06); }
+
+    /* --- Small screens --- */
+    @media (max-width:720px){
+      .welcome-card { flex-direction:column; align-items:stretch; padding:20px; gap:16px; }
+      .brand{ width:120px;height:120px; margin:0 auto;}
+      header { padding:12px; }
+      nav#categoryNav { padding:6px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Welcome / Landing Screen -->
+  <div class="welcome" id="welcomeScreen" role="dialog" aria-modal="true" aria-label="Welcome to Smart Cart Genie">
+    <div class="welcome-card" role="document">
+      <div class="brand" aria-hidden="true">
+        <div class="icon">🧞</div>
+        Smart Cart<br>Genie
+      </div>
+      <div class="welcome-info">
+        <h1>Welcome to Smart Cart Genie</h1>
+        <p>Your friendly shopping genie — browse fresh categories, add items to the cart instantly, and pay securely with a generated QR. Ready to make shopping effortless?</p>
+        <div class="welcome-actions">
+          <button class="btn btn-primary" id="getStartedBtn">Get Started Shopping</button>
+          <button class="btn btn-ghost" id="learnMoreBtn">How it works</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="mark" aria-hidden="true">🧞</div>
+      <div>
+        <h2>Smart Cart Genie</h2>
+        <p style="margin:0;font-size:12px;color:var(--muted)">Tap the genie. Shop smarter.</p>
+      </div>
+    </div>
+    <div style="display:flex;gap:12px;align-items:center;">
+      <div id="miniCartSummary" style="text-align:right;">
+        <div style="font-size:12px;color:var(--muted)">Cart</div>
+        <div id="miniCount" style="font-weight:700;color:var(--primary)">0 items</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Category nav -->
+  <nav id="categoryNav" aria-label="Product categories"></nav>
+
+  <div class="container">
+    <!-- Product Display (horizontal scroll) -->
+    <div class="product-section-wrapper" aria-label="Products">
+      <div id="productSection" role="list"></div>
+    </div>
+
+    <!-- Enter Product ID -->
+    <div class="input-section" aria-label="Add by product id">
+      <label for="productId">Enter Product ID for current category:</label>
+      <input type="text" id="productId" placeholder="e.g. 01" />
+      <button onclick="addProductById()" class="btn btn-primary">Add</button>
+    </div>
+
+    <!-- Shopping Cart -->
+    <div id="cart" aria-live="polite">
+      <h2>Shopping Cart</h2>
+      <table id="cartTable">
+        <tr><th>Product</th><th>Category</th><th>Price</th><th>Qty</th><th>Total</th><th>Action</th></tr>
+      </table>
+      <h3 id="total">Total: ₹0</h3>
+      <button class="clear" onclick="clearCart()">Clear Cart</button>
+    </div>
+
+    <!-- Email + QR -->
+    <div class="input-section" style="margin-top:22px;">
+      <label for="email">Enter Email:</label>
+      <input type="email" id="email" class="email-input" placeholder="example@mail.com" />
+      <button onclick="generateBill()" class="btn btn-primary">Generate Bill</button>
+      <button id="generateBillBtn">Send Mail</button>
+    </div>
+
+    <div class="qr-section">
+      <h3>Scan to Pay</h3>
+      <div class="qr-wrap">
+        <div id="qrcode" aria-hidden="false"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR Code Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <script>
+    // --- Keep your DB exactly as-is (unchanged) ---
+    // Categories
+    const categories = [
+      "Groceries", "Fruits & Vegetables", "Dairy & Bakery", "Beverages",
+      "Snacks", "Household", "Personal Care", "Baby Care",
+      "Frozen Foods", "Meat & Seafood", "Electronics", "Stationery"
+    ];
+
+    // Products (unchanged DB)
+const products = {
+    "Groceries": {
+    "01": { name: "Moong Dal (1kg)", price: 150, image: "images/groceries/01.jpg" },
+    "02": { name: "Rice (1kg)", price: 50, image: "images/groceries/02.jpg" },
+    "03": { name: "Wheat Flour (1kg)", price: 40, image: "images/groceries/03.jpg" },
+    "04": { name: "Chana Dal (1kg)", price: 130, image: "images/groceries/04.jpg" },
+    "05": { name: "Toor Dal (1kg)", price: 140, image: "images/groceries/05.jpg" },
+    "06": { name: "Sugar (1kg)", price: 45, image: "images/groceries/06.jpg" },
+    "07": { name: "Salt (1kg)", price: 20, image: "images/groceries/07.jpg" },
+    "08": { name: "Cooking Oil (1L)", price: 180, image: "images/groceries/08.jpg" },
+    "09": { name: "Maida (1kg)", price: 35, image: "images/groceries/09.jpg" },
+    "10": { name: "Besan (1kg)", price: 90, image: "images/groceries/10.jpg" },
+    "11": { name: "Rice Flour (1kg)", price: 70, image: "images/groceries/11.jpg" },
+    "12": { name: "Jaggery (500g)", price: 60, image: "images/groceries/12.jpg" },
+    "13": { name: "Vermicelli (500g)", price: 50, image: "images/groceries/13.jpg" },
+    "14": { name: "Sago (500g)", price: 55, image: "images/groceries/14.jpg" },
+    "15": { name: "Rava (500g)", price: 65, image: "images/groceries/15.jpg" },
+    "16": { name: "Oats (500g)", price: 120, image: "images/groceries/16.jpg" },
+    "17": { name: "Pulses Mix (1kg)", price: 160, image: "images/groceries/17.jpg" },
+    "18": { name: "Corn Flour (500g)", price: 80, image: "images/groceries/18.jpg" },
+    "19": { name: "Black Gram (1kg)", price: 140, image: "images/groceries/19.jpg" },
+    "20": { name: "Red Lentils (1kg)", price: 150, image: "images/groceries/20.jpg" },
+    "21": { name: "Barley (1kg)", price: 100, image: "images/groceries/21.jpg" },
+    "22": { name: "Millets (1kg)", price: 120, image: "images/groceries/22.jpg" },
+    "23": { name: "Green Gram (1kg)", price: 130, image: "images/groceries/23.jpg" },
+    "24": { name: "Brown Rice (1kg)", price: 90, image: "images/groceries/24.jpg" },
+    "25": { name: "Puffed Rice (500g)", price: 40, image: "images/groceries/25.jpg" }
+  },
+
+  "Fruits & Vegetables": {
+    "01": { name: "Apple (1kg)", price: 100, image: "images/fruits/01.jpg" },
+    "02": { name: "Banana (1kg)", price: 60, image: "images/fruits/02.jpg" },
+    "03": { name: "Tomato (1kg)", price: 30, image: "images/fruits/03.jpg" },
+    "04": { name: "Potato (1kg)", price: 25, image: "images/fruits/04.jpg" },
+    "05": { name: "Onion (1kg)", price: 40, image: "images/fruits/05.jpg" },
+    "06": { name: "Carrot (1kg)", price: 50, image: "images/fruits/06.jpg" },
+    "07": { name: "Cucumber (1kg)", price: 35, image: "images/fruits/07.jpg" },
+    "08": { name: "Mango (1kg)", price: 120, image: "images/fruits/08.jpg" },
+    "09": { name: "Pineapple (1pc)", price: 80, image: "images/fruits/09.jpg" },
+    "10": { name: "Orange (1kg)", price: 90, image: "images/fruits/10.jpg" },
+    "11": { name: "Papaya (1kg)", price: 70, image: "images/fruits/11.jpg" },
+    "12": { name: "Strawberry (250g)", price: 150, image: "images/fruits/12.jpg" },
+    "13": { name: "Grapes (1kg)", price: 160, image: "images/fruits/13.jpg" },
+    "14": { name: "Lemon (1kg)", price: 50, image: "images/fruits/14.jpg" },
+    "15": { name: "Green Chilli (100g)", price: 20, image: "images/fruits/15.jpg" },
+    "16": { name: "Spinach (500g)", price: 40, image: "images/fruits/16.jpg" },
+    "17": { name: "Cabbage (1pc)", price: 30, image: "images/fruits/17.jpg" },
+    "18": { name: "Cauliflower (1pc)", price: 45, image: "images/fruits/18.jpg" },
+    "19": { name: "Capsicum (1pc)", price: 25, image: "images/fruits/19.jpg" },
+    "20": { name: "Beetroot (1kg)", price: 60, image: "images/fruits/20.jpg" },
+    "21": { name: "Pumpkin (1kg)", price: 35, image: "images/fruits/21.jpg" },
+    "22": { name: "Bottle Gourd (1kg)", price: 40, image: "images/fruits/22.jpg" },
+    "23": { name: "Brinjal (1kg)", price: 50, image: "images/fruits/23.jpg" },
+    "24": { name: "Sweet Corn (2pc)", price: 70, image: "images/fruits/24.jpg" },
+    "25": { name: "Peas (500g)", price: 60, image: "images/fruits/25.jpg" }
+  },
+
+  "Dairy & Bakery": {
+    "01": { name: "Milk (1L)", price: 30, image: "images/dairy/01.jpg" },
+    "02": { name: "Bread", price: 25, image: "images/dairy/02.jpg" },
+    "03": { name: "Cheese", price: 80, image: "images/dairy/03.jpg" },
+    "04": { name: "Butter", price: 90, image: "images/dairy/04.jpg" },
+    "05": { name: "Curd (500g)", price: 40, image: "images/dairy/05.jpg" },
+    "06": { name: "Paneer (200g)", price: 100, image: "images/dairy/06.jpg" },
+    "07": { name: "Eggs (12pc)", price: 60, image: "images/dairy/07.jpg" },
+    "08": { name: "Muffin", price: 30, image: "images/dairy/08.jpg" },
+    "09": { name: "Cake", price: 250, image: "images/dairy/09.jpg" },
+    "10": { name: "Doughnut", price: 40, image: "images/dairy/10.jpg" },
+    "11": { name: "Croissant", price: 60, image: "images/dairy/11.jpg" },
+    "12": { name: "Cheese Slice", price: 70, image: "images/dairy/12.jpg" },
+    "13": { name: "Yogurt (500g)", price: 50, image: "images/dairy/13.jpg" },
+    "14": { name: "Cream (100g)", price: 80, image: "images/dairy/14.jpg" },
+    "15": { name: "Brown Bread", price: 30, image: "images/dairy/15.jpg" },
+    "16": { name: "Bun Pack (6pc)", price: 50, image: "images/dairy/16.jpg" },
+    "17": { name: "Pie", price: 100, image: "images/dairy/17.jpg" },
+    "18": { name: "Samosa Pack (6pc)", price: 90, image: "images/dairy/18.jpg" },
+    "19": { name: "Puff Pastry", price: 80, image: "images/dairy/19.jpg" },
+    "20": { name: "Cupcake", price: 40, image: "images/dairy/20.jpg" },
+    "21": { name: "Cheese Cake", price: 250, image: "images/dairy/21.jpg" },
+    "22": { name: "Milk Powder (1kg)", price: 150, image: "images/dairy/22.jpg" },
+    "23": { name: "Condensed Milk", price: 120, image: "images/dairy/23.jpg" },
+    "24": { name: "Whipped Cream", price: 90, image: "images/dairy/24.jpg" },
+    "25": { name: "Ghee (500g)", price: 180, image: "images/dairy/25.jpg" }
+  },
+
+  "Beverages": {
+    "01": { name: "Juice (1L)", price: 60, image: "images/beverages/01.jpg" },
+    "02": { name: "Tea Pack", price: 120, image: "images/beverages/02.jpg" },
+    "03": { name: "Coffee (100g)", price: 150, image: "images/beverages/03.jpg" },
+    "04": { name: "Cold Drink (500ml)", price: 40, image: "images/beverages/04.jpg" },
+    "05": { name: "Energy Drink (250ml)", price: 80, image: "images/beverages/05.jpg" },
+    "06": { name: "Green Tea (20 bags)", price: 100, image: "images/beverages/06.jpg" },
+    "07": { name: "Instant Coffee", price: 140, image: "images/beverages/07.jpg" },
+    "08": { name: "Lassi (500ml)", price: 50, image: "images/beverages/08.jpg" },
+    "09": { name: "Smoothie (300ml)", price: 90, image: "images/beverages/09.jpg" },
+    "10": { name: "Chocolate Drink", price: 120, image: "images/beverages/10.jpg" },
+    "11": { name: "Herbal Tea", price: 80, image: "images/beverages/11.jpg" },
+    "12": { name: "Coffee Mix", price: 130, image: "images/beverages/12.jpg" },
+    "13": { name: "Mango Shake", price: 100, image: "images/beverages/13.jpg" },
+    "14": { name: "Apple Juice", price: 90, image: "images/beverages/14.jpg" },
+    "15": { name: "Orange Juice", price: 100, image: "images/beverages/15.jpg" },
+    "16": { name: "Filter Coffee", price: 120, image: "images/beverages/16.jpg" },
+    "17": { name: "Milkshake (500ml)", price: 130, image: "images/beverages/17.jpg" },
+    "18": { name: "Iced Tea", price: 70, image: "images/beverages/18.jpg" },
+    "19": { name: "Protein Shake", price: 150, image: "images/beverages/19.jpg" },
+    "20": { name: "Coconut Water (1L)", price: 60, image: "images/beverages/20.jpg" },
+    "21": { name: "Cold Coffee", price: 110, image: "images/beverages/21.jpg" },
+    "22": { name: "Black Tea (20 bags)", price: 90, image: "images/beverages/22.jpg" },
+    "23": { name: "Herbal Infusion", price: 130, image: "images/beverages/23.jpg" },
+    "24": { name: "Choco Latte", price: 140, image: "images/beverages/24.jpg" },
+    "25": { name: "Matcha Tea", price: 150, image: "images/beverages/25.jpg" }
+  },
+  
+  "Snacks": {
+    "01": { name: "Potato Chips", price: 20, image: "images/snacks/01.jpg" },
+    "02": { name: "Chocolate Bar", price: 30, image: "images/snacks/02.jpg" },
+    "03": { name: "Cookies Pack", price: 50, image: "images/snacks/03.jpg" },
+    "04": { name: "Namkeen Mix", price: 60, image: "images/snacks/04.jpg" },
+    "05": { name: "Popcorn (Pack)", price: 40, image: "images/snacks/05.jpg" },
+    "06": { name: "Choco Muffin", price: 50, image: "images/snacks/06.jpg" },
+    "07": { name: "Candy Pack", price: 25, image: "images/snacks/07.jpg" },
+    "08": { name: "Biscuits", price: 30, image: "images/snacks/08.jpg" },
+    "09": { name: "Peanuts (200g)", price: 60, image: "images/snacks/09.jpg" },
+    "10": { name: "Chips (Masala)", price: 20, image: "images/snacks/10.jpg" },
+    "11": { name: "Energy Bar", price: 70, image: "images/snacks/11.jpg" },
+    "12": { name: "Dry Fruits Pack", price: 150, image: "images/snacks/12.jpg" },
+    "13": { name: "Fruit Snacks", price: 80, image: "images/snacks/13.jpg" },
+    "14": { name: "Crackers", price: 60, image: "images/snacks/14.jpg" },
+    "15": { name: "Cake Slice", price: 40, image: "images/snacks/15.jpg" },
+    "16": { name: "Pancake Pack", price: 50, image: "images/snacks/16.jpg" },
+    "17": { name: "Granola Bar", price: 70, image: "images/snacks/17.jpg" },
+    "18": { name: "Choco Pie", price: 90, image: "images/snacks/18.jpg" },
+    "19": { name: "Wafer Pack", price: 30, image: "images/snacks/19.jpg" },
+    "20": { name: "Chocolate Cookies", price: 60, image: "images/snacks/20.jpg" },
+    "21": { name: "Veg Crackers", price: 50, image: "images/snacks/21.jpg" },
+    "22": { name: "Chips (Salted)", price: 20, image: "images/snacks/22.jpg" },
+    "23": { name: "Toffee Pack", price: 40, image: "images/snacks/23.jpg" },
+    "24": { name: "Snack Mix", price: 70, image: "images/snacks/24.jpg" },
+    "25": { name: "Nut Mix", price: 150, image: "images/snacks/25.jpg" }
+  },
+
+  "Household": {
+    "01": { name: "Detergent", price: 70, image: "images/household/01.jpg" },
+    "02": { name: "Cleaning Spray", price: 120, image: "images/household/02.jpg" },
+    "03": { name: "Garbage Bags", price: 40, image: "images/household/03.jpg" },
+    "04": { name: "Dish Soap", price: 50, image: "images/household/04.jpg" },
+    "05": { name: "Floor Cleaner", price: 90, image: "images/household/05.jpg" },
+    "06": { name: "Mosquito Repellent", price: 80, image: "images/household/06.jpg" },
+    "07": { name: "Air Freshener", price: 60, image: "images/household/07.jpg" },
+    "08": { name: "Mop", price: 200, image: "images/household/08.jpg" },
+    "09": { name: "Broom", price: 100, image: "images/household/09.jpg" },
+    "10": { name: "Dustpan", price: 50, image: "images/household/10.jpg" },
+    "11": { name: "Sponge Pack", price: 30, image: "images/household/11.jpg" },
+    "12": { name: "Bucket", price: 150, image: "images/household/12.jpg" },
+    "13": { name: "Cloth Pack", price: 60, image: "images/household/13.jpg" },
+    "14": { name: "Scrubber", price: 40, image: "images/household/14.jpg" },
+    "15": { name: "Toilet Cleaner", price: 70, image: "images/household/15.jpg" },
+    "16": { name: "Glass Cleaner", price: 90, image: "images/household/16.jpg" },
+    "17": { name: "Hand Wash", price: 60, image: "images/household/17.jpg" },
+    "18": { name: "Shoe Polish", price: 80, image: "images/household/18.jpg" },
+    "19": { name: "Laundry Bag", price: 120, image: "images/household/19.jpg" },
+    "20": { name: "Iron Stand", price: 250, image: "images/household/20.jpg" },
+    "21": { name: "Cloth Hanger", price: 30, image: "images/household/21.jpg" },
+    "22": { name: "Waste Basket", price: 50, image: "images/household/22.jpg" },
+    "23": { name: "Plastic Container", price: 60, image: "images/household/23.jpg" },
+    "24": { name: "Food Storage Box", price: 80, image: "images/household/24.jpg" },
+    "25": { name: "Kitchen Knife", price: 150, image: "images/household/25.jpg" }
+  },
+
+  "Personal Care": {
+    "01": { name: "Soap", price: 20, image: "images/personal/01.jpg" },
+    "02": { name: "Shampoo", price: 120, image: "images/personal/02.jpg" },
+    "03": { name: "Toothpaste", price: 50, image: "images/personal/03.jpg" },
+    "04": { name: "Conditioner", price: 100, image: "images/personal/04.jpg" },
+    "05": { name: "Face Wash", price: 80, image: "images/personal/05.jpg" },
+    "06": { name: "Hand Cream", price: 60, image: "images/personal/06.jpg" },
+    "07": { name: "Deodorant", price: 150, image: "images/personal/07.jpg" },
+    "08": { name: "Hair Oil", price: 90, image: "images/personal/08.jpg" },
+    "09": { name: "Body Lotion", price: 120, image: "images/personal/09.jpg" },
+    "10": { name: "Lip Balm", price: 40, image: "images/personal/10.jpg" },
+    "11": { name: "Sunscreen", price: 150, image: "images/personal/11.jpg" },
+    "12": { name: "Shaving Cream", price: 80, image: "images/personal/12.jpg" },
+    "13": { name: "Hair Gel", price: 70, image: "images/personal/13.jpg" },
+    "14": { name: "Toothbrush", price: 50, image: "images/personal/14.jpg" },
+    "15": { name: "Cotton Pads", price: 30, image: "images/personal/15.jpg" },
+    "16": { name: "Nail Cutter", price: 40, image: "images/personal/16.jpg" },
+    "17": { name: "Perfume", price: 200, image: "images/personal/17.jpg" },
+    "18": { name: "Hair Brush", price: 60, image: "images/personal/18.jpg" },
+    "19": { name: "Body Wash", price: 100, image: "images/personal/19.jpg" },
+    "20": { name: "Bath Sponge", price: 25, image: "images/personal/20.jpg" },
+    "21": { name: "Hand Sanitizer", price: 60, image: "images/personal/21.jpg" },
+    "22": { name: "Face Cream", price: 90, image: "images/personal/22.jpg" },
+    "23": { name: "Hair Mask", price: 120, image: "images/personal/23.jpg" },
+    "24": { name: "Beard Oil", price: 110, image: "images/personal/24.jpg" },
+    "25": { name: "Foot Cream", price: 70, image: "images/personal/25.jpg" }
+  },
+  "Baby Care": {
+  "01": { name: "Baby Powder", price: 80, image: "images/baby/01.jpg" },
+  "02": { name: "Baby Oil", price: 100, image: "images/baby/02.jpg" },
+  "03": { name: "Baby Shampoo", price: 120, image: "images/baby/03.jpg" },
+  "04": { name: "Baby Wipes", price: 60, image: "images/baby/04.jpg" },
+  "05": { name: "Baby Lotion", price: 90, image: "images/baby/05.jpg" },
+  "06": { name: "Diapers (Pack)", price: 350, image: "images/baby/06.jpg" },
+  "07": { name: "Baby Soap", price: 40, image: "images/baby/07.jpg" },
+  "08": { name: "Baby Cream", price: 80, image: "images/baby/08.jpg" },
+  "09": { name: "Baby Food Jar", price: 70, image: "images/baby/09.jpg" },
+  "10": { name: "Teether", price: 60, image: "images/baby/10.jpg" },
+  "11": { name: "Baby Bottle", price: 90, image: "images/baby/11.jpg" },
+  "12": { name: "Pacifier", price: 50, image: "images/baby/12.jpg" },
+  "13": { name: "Baby Blanket", price: 150, image: "images/baby/13.jpg" },
+  "14": { name: "Baby Wipes Case", price: 40, image: "images/baby/14.jpg" },
+  "15": { name: "Rash Cream", price: 80, image: "images/baby/15.jpg" },
+  "16": { name: "Diaper Rash Wipes", price: 60, image: "images/baby/16.jpg" },
+  "17": { name: "Baby Spoon Set", price: 30, image: "images/baby/17.jpg" },
+  "18": { name: "Baby Plate Set", price: 50, image: "images/baby/18.jpg" },
+  "19": { name: "Baby Bib", price: 40, image: "images/baby/19.jpg" },
+  "20": { name: "Baby Feeding Bottle", price: 80, image: "images/baby/20.jpg" },
+  "21": { name: "Baby Lotion Travel Size", price: 60, image: "images/baby/21.jpg" },
+  "22": { name: "Baby Comb", price: 30, image: "images/baby/22.jpg" },
+  "23": { name: "Baby Nail Scissors", price: 40, image: "images/baby/23.jpg" },
+  "24": { name: "Baby Shampoo Travel Size", price: 50, image: "images/baby/24.jpg" },
+  "25": { name: "Baby Bath Tub", price: 250, image: "images/baby/25.jpg" }
+},
+
+"Frozen Foods": {
+  "01": { name: "Frozen Peas (500g)", price: 80, image: "images/frozen/01.jpg" },
+  "02": { name: "Frozen Corn (500g)", price: 70, image: "images/frozen/02.jpg" },
+  "03": { name: "Frozen Mixed Veg (500g)", price: 90, image: "images/frozen/03.jpg" },
+  "04": { name: "Frozen French Fries (500g)", price: 120, image: "images/frozen/04.jpg" },
+  "05": { name: "Frozen Chicken Nuggets (500g)", price: 250, image: "images/frozen/05.jpg" },
+  "06": { name: "Frozen Fish Fingers (500g)", price: 200, image: "images/frozen/06.jpg" },
+  "07": { name: "Frozen Pizza", price: 350, image: "images/frozen/07.jpg" },
+  "08": { name: "Frozen Paratha Pack (500g)", price: 150, image: "images/frozen/08.jpg" },
+  "09": { name: "Frozen Idli Pack (500g)", price: 100, image: "images/frozen/09.jpg" },
+  "10": { name: "Frozen Dhokla Pack", price: 120, image: "images/frozen/10.jpg" },
+  "11": { name: "Frozen Samosa Pack", price: 150, image: "images/frozen/11.jpg" },
+  "12": { name: "Frozen Paneer (200g)", price: 180, image: "images/frozen/12.jpg" },
+  "13": { name: "Frozen Veg Cutlets (500g)", price: 140, image: "images/frozen/13.jpg" },
+  "14": { name: "Frozen Burgers (Pack)", price: 250, image: "images/frozen/14.jpg" },
+  "15": { name: "Frozen Spring Rolls", price: 200, image: "images/frozen/15.jpg" },
+  "16": { name: "Frozen Momo Pack", price: 300, image: "images/frozen/16.jpg" },
+  "17": { name: "Frozen Corn Cob (2pc)", price: 100, image: "images/frozen/17.jpg" },
+  "18": { name: "Frozen Sweet Corn Kernels (500g)", price: 80, image: "images/frozen/18.jpg" },
+  "19": { name: "Frozen Spinach (500g)", price: 90, image: "images/frozen/19.jpg" },
+  "20": { name: "Frozen Mixed Berries (250g)", price: 150, image: "images/frozen/20.jpg" },
+  "21": { name: "Frozen Broccoli (500g)", price: 120, image: "images/frozen/21.jpg" },
+  "22": { name: "Frozen Cauliflower (500g)", price: 110, image: "images/frozen/22.jpg" },
+  "23": { name: "Frozen Chicken Breast (500g)", price: 300, image: "images/frozen/23.jpg" },
+  "24": { name: "Frozen Fish Fillet (500g)", price: 320, image: "images/frozen/24.jpg" },
+  "25": { name: "Frozen Meatballs (500g)", price: 280, image: "images/frozen/25.jpg" }
+},
+
+"Meat & Seafood": {
+  "01": { name: "Chicken Breast (500g)", price: 250, image: "images/meat/01.jpg" },
+  "02": { name: "Chicken Drumsticks (500g)", price: 200, image: "images/meat/02.jpg" },
+  "03": { name: "Chicken Wings (500g)", price: 220, image: "images/meat/03.jpg" },
+  "04": { name: "Mutton Chops (500g)", price: 450, image: "images/meat/04.jpg" },
+  "05": { name: "Mutton Leg (500g)", price: 500, image: "images/meat/05.jpg" },
+  "06": { name: "Fish (500g)", price: 300, image: "images/meat/06.jpg" },
+  "07": { name: "Prawns (500g)", price: 400, image: "images/meat/07.jpg" },
+  "08": { name: "Crab (1pc)", price: 350, image: "images/meat/08.jpg" },
+  "09": { name: "Squid (500g)", price: 280, image: "images/meat/09.jpg" },
+  "10": { name: "Salmon (500g)", price: 600, image: "images/meat/10.jpg" },
+  "11": { name: "Tuna (500g)", price: 550, image: "images/meat/11.jpg" },
+  "12": { name: "Mackerel (500g)", price: 400, image: "images/meat/12.jpg" },
+  "13": { name: "Beef (500g)", price: 450, image: "images/meat/13.jpg" },
+  "14": { name: "Pork (500g)", price: 420, image: "images/meat/14.jpg" },
+  "15": { name: "Chicken Mince (500g)", price: 230, image: "images/meat/15.jpg" },
+  "16": { name: "Mutton Mince (500g)", price: 480, image: "images/meat/16.jpg" },
+  "17": { name: "Fish Curry Cut (500g)", price: 320, image: "images/meat/17.jpg" },
+  "18": { name: "Chicken Sausages (Pack)", price: 250, image: "images/meat/18.jpg" },
+  "19": { name: "Chicken Nuggets (500g)", price: 270, image: "images/meat/19.jpg" },
+  "20": { name: "Lamb Chops (500g)", price: 500, image: "images/meat/20.jpg" },
+  "21": { name: "Prawn Curry Cut (500g)", price: 420, image: "images/meat/21.jpg" },
+  "22": { name: "Crab Legs (500g)", price: 600, image: "images/meat/22.jpg" },
+  "23": { name: "Squid Rings (500g)", price: 300, image: "images/meat/23.jpg" },
+  "24": { name: "Smoked Salmon (200g)", price: 350, image: "images/meat/24.jpg" },
+  "25": { name: "Fish Fingers (500g)", price: 280, image: "images/meat/25.jpg" }
+},
+
+"Electronics": {
+  "01": { name: "Wireless Mouse", price: 700, image: "images/electronics/01.jpg" },
+  "02": { name: "Keyboard", price: 1200, image: "images/electronics/02.jpg" },
+  "03": { name: "USB Flash Drive 16GB", price: 400, image: "images/electronics/03.jpg" },
+  "04": { name: "Headphones", price: 1500, image: "images/electronics/04.jpg" },
+  "05": { name: "Earbuds", price: 2000, image: "images/electronics/05.jpg" },
+  "06": { name: "Power Bank 10000mAh", price: 1200, image: "images/electronics/06.jpg" },
+  "07": { name: "Webcam", price: 2500, image: "images/electronics/07.jpg" },
+  "08": { name: "HDMI Cable", price: 300, image: "images/electronics/08.jpg" },
+  "09": { name: "Bluetooth Speaker", price: 1800, image: "images/electronics/09.jpg" },
+  "10": { name: "Smart Watch", price: 3500, image: "images/electronics/10.jpg" },
+  "11": { name: "LED Bulb", price: 150, image: "images/electronics/11.jpg" },
+  "12": { name: "Portable Fan", price: 800, image: "images/electronics/12.jpg" },
+  "13": { name: "External Hard Drive 1TB", price: 4000, image: "images/electronics/13.jpg" },
+  "14": { name: "Microphone", price: 2500, image: "images/electronics/14.jpg" },
+  "15": { name: "Laptop Stand", price: 900, image: "images/electronics/15.jpg" },
+  "16": { name: "Smartphone Stand", price: 400, image: "images/electronics/16.jpg" },
+  "17": { name: "Router", price: 2200, image: "images/electronics/17.jpg" },
+  "18": { name: "Memory Card 32GB", price: 600, image: "images/electronics/18.jpg" },
+  "19": { name: "USB Hub", price: 500, image: "images/electronics/19.jpg" },
+  "20": { name: "Laptop Bag", price: 1500, image: "images/electronics/20.jpg" },
+  "21": { name: "Bluetooth Adapter", price: 700, image: "images/electronics/21.jpg" },
+  "22": { name: "Tripod Stand", price: 1200, image: "images/electronics/22.jpg" },
+  "23": { name: "LED Strip Light", price: 1000, image: "images/electronics/23.jpg" },
+  "24": { name: "Smart Plug", price: 800, image: "images/electronics/24.jpg" },
+  "25": { name: "Earphone Case", price: 300, image: "images/electronics/25.jpg" }
+},
+
+"Stationery": {
+  "01": { name: "Notebook", price: 50, image: "images/stationery/01.jpg" },
+  "02": { name: "Ball Pen", price: 10, image: "images/stationery/02.jpg" },
+  "03": { name: "Pencil", price: 5, image: "images/stationery/03.jpg" },
+  "04": { name: "Eraser", price: 5, image: "images/stationery/04.jpg" },
+  "05": { name: "Sharpener", price: 10, image: "images/stationery/05.jpg" },
+  "06": { name: "Marker Pen", price: 20, image: "images/stationery/06.jpg" },
+  "07": { name: "Highlighter", price: 25, image: "images/stationery/07.jpg" },
+  "08": { name: "Ruler", price: 15, image: "images/stationery/08.jpg" },
+  "09": { name: "Stapler", price: 100, image: "images/stationery/09.jpg" },
+  "10": { name: "Sticky Notes", price: 40, image: "images/stationery/10.jpg" },
+  "11": { name: "File Folder", price: 60, image: "images/stationery/11.jpg" },
+  "12": { name: "Paper Pack", price: 120, image: "images/stationery/12.jpg" },
+  "13": { name: "Glue Stick", price: 30, image: "images/stationery/13.jpg" },
+  "14": { name: "Scissors", price: 50, image: "images/stationery/14.jpg" },
+  "15": { name: "Tape Roll", price: 20, image: "images/stationery/15.jpg" },
+  "16": { name: "Geometry Box", price: 150, image: "images/stationery/16.jpg" },
+  "17": { name: "Drawing Book", price: 80, image: "images/stationery/17.jpg" },
+  "18": { name: "Sketch Pens", price: 120, image: "images/stationery/18.jpg" },
+  "19": { name: "Watercolors Set", price: 200, image: "images/stationery/19.jpg" },
+  "20": { name: "Color Pencils", price: 150, image: "images/stationery/20.jpg" },
+  "21": { name: "Clipboard", price: 100, image: "images/stationery/21.jpg" },
+  "22": { name: "Whiteboard Marker", price: 50, image: "images/stationery/22.jpg" },
+  "23": { name: "Drawing Compass", price: 60, image: "images/stationery/23.jpg" },
+  "24": { name: "Protractor", price: 25, image: "images/stationery/24.jpg" },
+  "25": { name: "Pen Holder", price: 80, image: "images/stationery/25.jpg" }
+},
+};
+
+    /* --- Cart state + current category --- */
+    let cart = JSON.parse(localStorage.getItem("cart")) || {};
+    let currentCategory = categories[0];
+
+    /* --- Render category nav --- */
+    function renderCategories() {
+      const nav = document.getElementById("categoryNav");
+      nav.innerHTML = "";
+      categories.forEach(cat => {
+        const btn = document.createElement("button");
+        btn.textContent = cat;
+        btn.onclick = () => { currentCategory = cat; renderProducts(); setActiveCategory(btn); };
+        nav.appendChild(btn);
+      });
+      // set first active
+      const firstBtn = nav.querySelector("button");
+      if(firstBtn) setActiveCategory(firstBtn);
+      renderProducts();
+    }
+
+    function setActiveCategory(btn) {
+      document.querySelectorAll("nav#categoryNav button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      // scroll nav to show the active
+      btn.scrollIntoView({behavior:'smooth', inline:'center'});
+    }
+
+    /* --- Render products horizontally with Add to Cart button --- */
+    function renderProducts() {
+      const section = document.getElementById("productSection");
+      section.innerHTML = "";
+      const catProducts = products[currentCategory];
+      for (let id in catProducts) {
+        const p = catProducts[id];
+        // product card (kept database content unchanged)
+        const card = document.createElement("div");
+        card.className = "product-card";
+        card.innerHTML = `
+          <img src="${p.image}" alt="${escapeHtml(p.name)}" onerror="this.src='https://via.placeholder.com/120?text=No+Image'"/>
+          <h4>${escapeHtml(p.name)}</h4>
+          <div class="tag-id">ID: ${id}</div>
+          <div class="price">₹${p.price}</div>
+          <div class="product-actions">
+            <button onclick="addProductDirect('${currentCategory.replace(/'/g,"\\'")}','${id.replace(/'/g,"\\'")}')">Add to Cart</button>
+          </div>
+        `;
+        section.appendChild(card);
+      }
+      // ensure productSection scroll starts at left
+      setTimeout(()=> {
+        const wrapper = document.querySelector('.product-section-wrapper');
+        if(wrapper) wrapper.scrollLeft = 0;
+      }, 40);
+    }
+
+    // small helper to avoid HTML injection in names (defensive)
+    function escapeHtml(text){
+      return text.replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; });
+    }
+
+    /* --- Add product by clicking button (keeps original behavior) --- */
+    function addProductDirect(category, id) {
+      const catProducts = products[category];
+      const key = category + "-" + id;
+      if (!cart[key]) cart[key] = { ...catProducts[id], qty: 0, category: category };
+      cart[key].qty++;
+      saveCart();
+      renderCart();
+      flashMiniCart();
+    }
+
+    /* --- Add product by ID (manual input) --- */
+    function addProductById() {
+      const id = document.getElementById("productId").value.trim();
+      const catProducts = products[currentCategory];
+      if (catProducts[id]) {
+        const key = currentCategory + "-" + id;
+        if (!cart[key]) cart[key] = { ...catProducts[id], qty: 0, category: currentCategory };
+        cart[key].qty++;
+        saveCart();
+        renderCart();
+        flashMiniCart();
+      } else {
+        alert("Invalid Product ID for " + currentCategory + "!");
+      }
+      document.getElementById("productId").value = "";
+    }
+
+    /* --- Render cart table --- */
+    function renderCart() {
+      const table = document.getElementById("cartTable");
+      table.innerHTML = `<tr><th>Product</th><th>Category</th><th>Price</th><th>Qty</th><th>Total</th><th>Action</th></tr>`;
+      let total = 0;
+      for (let key in cart) {
+        const item = cart[key];
+        table.innerHTML += `
+          <tr>
+            <td style="text-align:left;padding-left:14px">${escapeHtml(item.name)}</td>
+            <td>${escapeHtml(item.category)}</td>
+            <td>₹${item.price}</td>
+            <td>
+              <button class="qty-btn" onclick="updateQty('${key}', -1)">-</button>
+              ${item.qty}
+              <button class="qty-btn" onclick="updateQty('${key}', 1)">+</button>
+            </td>
+            <td>₹${item.price * item.qty}</td>
+            <td><button class="qty-btn" onclick="removeItem('${key}')">Remove</button></td>
+          </tr>
+        `;
+        total += item.price * item.qty;
+      }
+      document.getElementById("total").innerText = "Total: ₹" + total;
+      // update mini cart count
+      const count = Object.values(cart).reduce((s,i)=>s+i.qty,0);
+      document.getElementById("miniCount").innerText = `${count} item${count!==1?'s':''}`;
+    }
+
+    function updateQty(key, change) {
+      cart[key].qty += change;
+      if (cart[key].qty <= 0) delete cart[key];
+      saveCart();
+      renderCart();
+    }
+
+    function removeItem(key) {
+      delete cart[key];
+      saveCart();
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = {};
+      saveCart();
+      renderCart();
+      document.getElementById("qrcode").innerHTML = "";
+    }
+
+    function saveCart() {
+      localStorage.setItem("cart", JSON.stringify(cart));
+    }
+
+    function generateBill() {
+      let total = 0;
+      for (let key in cart) total += cart[key].price * cart[key].qty;
+      const email = document.getElementById("email").value;
+      if (!email) { alert("Enter email!"); return; }
+      alert(`Bill generated for ${email}\nTotal: ₹${total}`);
+      document.getElementById("qrcode").innerHTML = "";
+      new QRCode(document.getElementById("qrcode"), {
+        text: "upi://pay?pa=merchant@upi&pn=SmartCartGenie&am=" + total,
+        width: 150,
+        height: 150
+      });
+    }
+
+    /* --- Small visual feedback on Add --- */
+    function flashMiniCart(){
+      const el = document.getElementById("miniCount");
+      el.style.transform = "scale(1.12)";
+      el.style.transition = "transform .12s ease";
+      setTimeout(()=>{ el.style.transform = "scale(1)"; }, 160);
+    }
+
+    /* --- Welcome flows / animation --- */
+    const welcomeEl = document.getElementById('welcomeScreen');
+    document.getElementById('getStartedBtn').addEventListener('click', ()=>{
+      // hide with graceful animation
+      welcomeEl.classList.add('hidden');
+      setTimeout(()=>{ welcomeEl.style.display='none'; }, 700);
+      // ensure page is focused on products
+      setTimeout(()=>{ document.getElementById('productSection').scrollIntoView({behavior:'smooth'}); }, 300);
+    });
+    document.getElementById('learnMoreBtn').addEventListener('click', ()=>{
+      alert('Browse categories, add items to cart using the "Add to Cart" button or enter product ID to add. Generate a bill and get a QR to pay. Enjoy Smart Cart Genie ✨');
+    });
+
+    // initial render
+    renderCategories();
+    renderCart();
+
+    // accessibility: press Enter on welcome to continue
+    document.addEventListener('keydown', (e)=>{
+      if(!welcomeEl || welcomeEl.style.display === 'none') return;
+      if(e.key === 'Enter') document.getElementById('getStartedBtn').click();
+    });
+   document.getElementById('generateBillBtn').addEventListener('click', async () => {
+    const customerEmail = document.getElementById("email").value.trim(); // use input value
+    if (!customerEmail) return alert("Email is required!");
+
+    try {
+        const res = await fetch('http://localhost:3000/generate-bill', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ customerEmail, cart })
+        });
+
+        const data = await res.json();
+        alert(data.message);
+    } catch (err) {
+        console.error(err);
+        alert("Failed to generate bill.");
+    }
+});
+
+//changed
+ document.getElementById('generateBillBtn').addEventListener('click', async () => {
+    const customerEmail = document.getElementById("email").value.trim(); // use input field
+    if (!customerEmail) {
+        alert("Please enter your email!");
+        return;
+    }
+
+    if (Object.keys(cart).length === 0) {
+        alert("Cart is empty!");
+        return;
+    }
+
+    try {
+        const res = await fetch('http://localhost:3000/generate-bill', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ customerEmail, cart })
+        });
+
+        const data = await res.json();
+        alert(data.message);
+    } catch (err) {
+        console.error(err);
+        alert("Failed to send bill.");
+    }
+});
+
+
+  </script>
+</body>
+</html>
